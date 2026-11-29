@@ -4,6 +4,14 @@ Every published version, newest first. This file is on the publish
 allow-list, so it travels with the package: it is the only thing a
 consumer deciding whether to upgrade can read.
 
+## 0.1.2 — 2026-11-29
+
+### Changed
+
+- schcompile and schformat call `ascii.is_digit`, `ascii.is_alpha`, `ascii.is_alnum`, `ascii.is_ident_start`, `ascii.is_hex_digit` and `ascii.hex_value` where they held a private `digit`, `hex` and `hex_value` and tested letters in line.  The percent decoder tests each hex digit for a negative value before it combines them.  No signature and no answer changes.
+- Internal: the calls of functions with a `var` parameter pass the argument with the `var` marker, so the package builds with no E2050 warning.
+- The toolchain floor is 0.26.3, the release that has these calls.
+
 ## 0.1.1 — 2026-10-25
 
 A call that passes a variable to a `var` parameter now writes the `var` marker, which the 0.21.1 compiler asks for (E2050).  The package needs Novo 0.21.1 or later.  No signature and no behaviour changed.

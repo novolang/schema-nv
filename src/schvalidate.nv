@@ -303,17 +303,21 @@ fn assertions(var e: Eval, r: Run, node: JsonValueH, at: At, inst: JsonValueH)
             for i in 0..(json.len(t) ?? 0)
                 list.push(names, json.to_str(json.index(t, i) ?? json.null()) ?? "")
         if not list.any(names, n => has_type(inst, n))
-            fail(e, r, at, "type", "expected ${list.join(names, " or ")}, found ${json.type_of(inst)}")
+            fail(var e,
+                r,
+                at,
+                "type",
+                "expected ${list.join(names, " or ")}, found ${json.type_of(inst)}")
     if let Some(options) = json.get(node, "enum")
         var found = false
         for i in 0..(json.len(options) ?? 0)
             if json.equals(inst, json.index(options, i) ?? json.null())
                 found = true
         if not found
-            fail(e, r, at, "enum", "${show(inst)} is not one of ${show(options)}")
+            fail(var e, r, at, "enum", "${show(inst)} is not one of ${show(options)}")
     if let Some(c) = json.get(node, "const")
         if not json.equals(inst, c)
-            fail(e, r, at, "const", "${show(inst)} is not ${show(c)}")
+            fail(var e, r, at, "const", "${show(inst)} is not ${show(c)}")
     match json.type_of(inst)
         "number" => numbers(var e, r, node, at, inst)
         "string" => strings(var e, r, node, at, inst)
@@ -334,32 +338,32 @@ fn numbers(var e: Eval, r: Run, node: JsonValueH, at: At, inst: JsonValueH)
     let shown = show(inst)
     if let Some(m) = num(node, "multipleOf")
         if not multiple(x, m)
-            fail(e,
+            fail(var e,
                 r,
                 at,
                 "multipleOf",
                 "${shown} is not a multiple of ${show(json.get(node, "multipleOf") ?? json.null())}")
     if let Some(m) = num(node, "maximum")
         if x > m
-            fail(e,
+            fail(var e,
                 r,
                 at,
                 "maximum",
                 "${shown} is greater than the maximum of ${show(json.get(node, "maximum") ?? json.null())}")
     if let Some(m) = num(node, "exclusiveMaximum")
         if x >= m
-            fail(e, r, at, "exclusiveMaximum",
+            fail(var e, r, at, "exclusiveMaximum",
                  "${shown} is not less than the exclusive maximum of ${show(json.get(node, "exclusiveMaximum") ?? json.null())}")
     if let Some(m) = num(node, "minimum")
         if x < m
-            fail(e,
+            fail(var e,
                 r,
                 at,
                 "minimum",
                 "${shown} is less than the minimum of ${show(json.get(node, "minimum") ?? json.null())}")
     if let Some(m) = num(node, "exclusiveMinimum")
         if x <= m
-            fail(e, r, at, "exclusiveMinimum",
+            fail(var e, r, at, "exclusiveMinimum",
                  "${shown} is not greater than the exclusive minimum of ${show(json.get(node, "exclusiveMinimum") ?? json.null())}")
 
 // A pair of count keywords, such as `maxItems` and `minItems`, against
@@ -368,14 +372,14 @@ fn counts(var e: Eval, r: Run, node: JsonValueH, at: At, max_kw: Str, min_kw: St
           what: Str)
     if let Some(m) = num(node, max_kw)
         if (n as Float) > m
-            fail(e,
+            fail(var e,
                 r,
                 at,
                 max_kw,
                 "expected at most ${show(json.get(node, max_kw) ?? json.null())} ${what}, found ${n}")
     if let Some(m) = num(node, min_kw)
         if (n as Float) < m
-            fail(e,
+            fail(var e,
                 r,
                 at,
                 min_kw,
@@ -387,7 +391,7 @@ fn strings(var e: Eval, r: Run, node: JsonValueH, at: At, inst: JsonValueH)
     counts(var e, r, node, at, "maxLength", "minLength", json.len(inst) ?? 0, "characters")
     if let Some(p) = json.get_str(node, "pattern")
         if not regex.is_match(p, json.to_str(inst) ?? "")
-            fail(e, r, at, "pattern", "${show(inst)} does not match ${quoted(p)}")
+            fail(var e, r, at, "pattern", "${show(inst)} does not match ${quoted(p)}")
 
 // `format`: an annotation always, and a failure when the registry knows
 // the format and the string is not in it.
@@ -395,7 +399,7 @@ fn format(var e: Eval, r: Run, node: JsonValueH, at: At, inst: JsonValueH)
     if let Some(name) = json.get_str(node, "format")
         if let Some(text) = json.to_str(inst)
             if schformat.check_format(r.formats, name, text) == Some(false)
-                fail(e, r, at, "format", "${show(inst)} is not a valid ${name}")
+                fail(var e, r, at, "format", "${show(inst)} is not a valid ${name}")
 
 // The object keywords about the object itself: the property counts,
 // `required` and `dependentRequired`.
@@ -406,7 +410,7 @@ fn objects(var e: Eval, r: Run, node: JsonValueH, at: At, inst: JsonValueH)
         for i in 0..(json.len(req) ?? 0)
             let name = json.to_str(json.index(req, i) ?? json.null()) ?? ""
             if not list.contains(keys, name)
-                fail(e, r, at, "required", "required property ${quoted(name)} is missing")
+                fail(var e, r, at, "required", "required property ${quoted(name)} is missing")
     if let Some(deps) = json.get(node, "dependentRequired")
         for p in json.keys(deps)
             if list.contains(keys, p)
@@ -414,7 +418,7 @@ fn objects(var e: Eval, r: Run, node: JsonValueH, at: At, inst: JsonValueH)
                 for i in 0..(json.len(needed) ?? 0)
                     let name = json.to_str(json.index(needed, i) ?? json.null()) ?? ""
                     if not list.contains(keys, name)
-                        fail(e,
+                        fail(var e,
                             r,
                             at,
                             "dependentRequired",
@@ -434,7 +438,7 @@ fn in_place(var e: Eval, r: Run, node: JsonValueH, at: At, inst: JsonValueH)
     if let Some(n) = json.get(node, "not")
         let fast = Run { ix: r.ix, formats: r.formats, collect: false }
         if eval(fast, n, into(at, "not"), inst, "not").valid
-            fail(e, r, at, "not", "${show(inst)} matches the schema it must not match")
+            fail(var e, r, at, "not", "${show(inst)} matches the schema it must not match")
     if let Some(cond) = json.get(node, "if")
         let tried = eval(r, cond, into(at, "if"), inst, "if")
         if tried.valid
@@ -464,11 +468,11 @@ fn alternatives(var e: Eval, r: Run, options: JsonValueH, at: At, inst: JsonValu
             held = held + 1
         list.push(tried, one)
     if held == 0
-        fail(e, r, at, kw, "${show(inst)} matches none of the ${kw} schemas")
+        fail(var e, r, at, kw, "${show(inst)} matches none of the ${kw} schemas")
         for one in tried
             list.append(e.errors, one.errors)
     else if kw == "oneOf" and held > 1
-        fail(e, r, at, kw, "${show(inst)} matches ${held} of the oneOf schemas, not exactly one")
+        fail(var e, r, at, kw, "${show(inst)} matches ${held} of the oneOf schemas, not exactly one")
     else
         for one in tried
             if one.valid
@@ -515,7 +519,7 @@ fn unique(var e: Eval, r: Run, at: At, inst: JsonValueH, n: Int)
     for i in 0..n
         for j in i + 1..n
             if json.equals(json.index(inst, i) ?? json.null(), json.index(inst, j) ?? json.null())
-                fail(e, r, at, "uniqueItems", "items ${i} and ${j} are equal")
+                fail(var e, r, at, "uniqueItems", "items ${i} and ${j} are equal")
                 return
 
 // `contains`, `minContains` and `maxContains`.  The items that match
@@ -531,16 +535,16 @@ fn contains(var e: Eval, r: Run, node: JsonValueH, c: JsonValueH, at: At, inst: 
     let least = num(node, "minContains") ?? 1.0
     if (matched as Float) < least
         if json.get(node, "minContains") != None
-            fail(e,
+            fail(var e,
                 r,
                 at,
                 "minContains",
                 "expected at least ${show(json.get(node, "minContains") ?? json.null())} items to match contains, found ${matched}")
         else
-            fail(e, r, at, "contains", "no item matches the contains schema")
+            fail(var e, r, at, "contains", "no item matches the contains schema")
     if let Some(most) = num(node, "maxContains")
         if (matched as Float) > most
-            fail(e,
+            fail(var e,
                 r,
                 at,
                 "maxContains",

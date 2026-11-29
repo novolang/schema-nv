@@ -224,8 +224,7 @@ fn parse_uri(s: Str) -> Uri
 fn scheme_ok(s: Str) -> Bool
     for i in 0..str.len(s)
         let b = str.byte_at_or(s, i, 0)
-        let letter = b >= 'a' and b <= 'z' or b >= 'A' and b <= 'Z'
-        if not letter and (i == 0 or not (b >= '0' and b <= '9' or b == '+' or b == '-' or b == '.'))
+        if not ascii.is_alpha(b) and (i == 0 or not (ascii.is_digit(b) or b == '+' or b == '-' or b == '.'))
             return false
     true
 
@@ -316,21 +315,12 @@ fn percent_decode(s: Str) -> Str
     let n = str.len(s)
     for i in 0..n
         if i >= run and str.byte_at_or(s, i, 0) == '%'
-            let h = hex_value(str.byte_at_or(s, i + 1, 0)) * 16 + hex_value(str.byte_at_or(s, i + 2, 0))
-            if h >= 0 and i + 2 < n
-                out = out + str.slice(s, run, i) + str.from_byte(h)
+            let hi = ascii.hex_value(str.byte_at_or(s, i + 1, 0))
+            let lo = ascii.hex_value(str.byte_at_or(s, i + 2, 0))
+            if hi >= 0 and lo >= 0 and i + 2 < n
+                out = out + str.slice(s, run, i) + str.from_byte(hi * 16 + lo)
                 run = i + 3
     out + str.slice(s, run, n)
-
-// The value of a hexadecimal digit, or a negative number.
-fn hex_value(b: Int) -> Int
-    if b >= '0' and b <= '9'
-        return b - '0'
-    if b >= 'a' and b <= 'f'
-        return b - 'a' + 10
-    if b >= 'A' and b <= 'F'
-        return b - 'A' + 10
-    0 - 1000
 
 // Whether a string may be a URI reference: no space, no control
 // character, and none of `"<>\^`{|}`.
@@ -471,8 +461,7 @@ fn anchor_ok(name: Str) -> Bool
         return false
     for i in 0..n
         let b = str.byte_at_or(name, i, 0)
-        let letter = b >= 'a' and b <= 'z' or b >= 'A' and b <= 'Z' or b == '_'
-        if not letter and (i == 0 or not (b >= '0' and b <= '9' or b == '-' or b == '.'))
+        if not ascii.is_ident_start(b) and (i == 0 or not (ascii.is_digit(b) or b == '-' or b == '.'))
             return false
     true
 
@@ -494,7 +483,7 @@ fn add_resource(var w: Walk, uri: Str, doc: Int, ptr: Str, found: Str)
     for i in 0..list.len(w.res_uris)
         if w.res_uris[i] == uri
             if w.res_docs[i] != doc or w.res_ptrs[i] != ptr
-                fail(w, SchBadId, doc, ptr, "", "", found)
+                fail(var w, SchBadId, doc, ptr, "", "", found)
             return
     list.push(w.res_uris, uri)
     list.push(w.res_docs, doc)
@@ -505,7 +494,7 @@ fn add_resource(var w: Walk, uri: Str, doc: Int, ptr: Str, found: Str)
 fn add_anchor(var w: Walk, key: Str, doc: Int, ptr: Str, rptr: Str, dynamic: Bool, found: Str)
     for i in 0..list.len(w.anc_keys)
         if w.anc_keys[i] == key and (w.anc_docs[i] != doc or w.anc_ptrs[i] != ptr)
-            fail(w, SchBadAnchor, doc, ptr, "", "", found)
+            fail(var w, SchBadAnchor, doc, ptr, "", "", found)
             return
     list.push(w.anc_keys, key)
     list.push(w.anc_docs, doc)
@@ -520,21 +509,27 @@ fn walk(var w: Walk, node: JsonValueH, doc: Int, ptr: Str, base_in: Str, rptr_in
     if kind == "boolean"
         return
     if kind != "object"
-        fail(w, SchNotASchema, doc, ptr, base_in, rptr_in, json.stringify(node))
+        fail(var w, SchNotASchema, doc, ptr, base_in, rptr_in, json.stringify(node))
         return
     if depth > w.options.max_depth
-        fail(w, SchDepthLimit, doc, ptr, base_in, rptr_in, "${depth}")
+        fail(var w, SchDepthLimit, doc, ptr, base_in, rptr_in, "${depth}")
         return
     var base = base_in
     var rptr = rptr_in
     if let Some(id) = json.get(node, "\$id")
         match json.to_str(id)
             None    =>
-                fail(w, SchBadKeywordValue, doc, child_ptr(ptr, "\$id"), base, rptr, json.stringify(id))
+                fail(var w,
+                    SchBadKeywordValue,
+                    doc,
+                    child_ptr(ptr, "\$id"),
+                    base,
+                    rptr,
+                    json.stringify(id))
             Some(t) =>
                 let resolved = resolve(base, t)
                 if str.contains(resolved, "#") and not str.ends_with(resolved, "#")
-                    fail(w, SchBadId, doc, child_ptr(ptr, "\$id"), base, rptr, json.stringify(id))
+                    fail(var w, SchBadId, doc, child_ptr(ptr, "\$id"), base, rptr, json.stringify(id))
                 else
                     base = without_fragment(resolved)
                     rptr = ""
@@ -563,12 +558,12 @@ fn check_keyword(var w: Walk, node: JsonValueH, key: Str, doc: Int, ptr: Str, ba
             list.push(w.edge_to, node_key(doc, at))
     else if list.contains(map_schema_keywords(), key)
         if kind != "object"
-            fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+            fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
             return
         for name in json.keys(v)
             if key == "patternProperties"
                 if let Some(reason) = regex.error(name)
-                    fail(w,
+                    fail(var w,
                         SchBadPattern,
                         doc,
                         child_ptr(at, name),
@@ -587,7 +582,7 @@ fn check_keyword(var w: Walk, node: JsonValueH, key: Str, doc: Int, ptr: Str, ba
                 list.push(w.edge_to, node_key(doc, child_ptr(at, name)))
     else if list.contains(list_schema_keywords(), key)
         if kind != "array" or json.len(v) == Some(0)
-            fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+            fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
             return
         for i in 0..(json.len(v) ?? 0)
             let item_ptr = child_ptr(at, "${i}")
@@ -615,10 +610,10 @@ fn check_value(var w: Walk, key: Str, v: JsonValueH, doc: Int, ptr: Str, base: S
             w.uses_dynamic_ref = true
         match json.to_str(v)
             None    =>
-                fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+                fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
             Some(r) =>
                 if not uri_chars_ok(r)
-                    fail(w, SchBadRef, doc, at, base, at_r, text)
+                    fail(var w, SchBadRef, doc, at, base, at_r, text)
                 else
                     list.push(w.ref_docs, doc)
                     list.push(w.ref_ptrs, ptr)
@@ -628,24 +623,24 @@ fn check_value(var w: Walk, key: Str, v: JsonValueH, doc: Int, ptr: Str, base: S
     else if key == "\$anchor" or key == "\$dynamicAnchor"
         match json.to_str(v)
             None       =>
-                fail(w, SchBadAnchor, doc, at, base, at_r, text)
+                fail(var w, SchBadAnchor, doc, at, base, at_r, text)
             Some(name) =>
                 if not anchor_ok(name)
-                    fail(w, SchBadAnchor, doc, at, base, at_r, text)
+                    fail(var w, SchBadAnchor, doc, at, base, at_r, text)
                 else
                     add_anchor(var w, base + "#" + name, doc, ptr, rptr, key == "\$dynamicAnchor", text)
     else if key == "\$schema"
         let dialect = json.to_str(v) ?? ""
         if dialect != schvocab.DIALECT_2020_12 and dialect != schvocab.DIALECT_2020_12 + "#"
-            fail(w, SchUnknownDialect, doc, at, base, at_r, text)
+            fail(var w, SchUnknownDialect, doc, at, base, at_r, text)
     else if key == "\$vocabulary"
         if kind != "object"
-            fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+            fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
             return
         for uri in json.keys(v)
             let required = json.get(v, uri) ?? json.null()
             if json.type_of(required) != "boolean"
-                fail(w,
+                fail(var w,
                     SchBadKeywordValue,
                     doc,
                     child_ptr(at, uri),
@@ -653,7 +648,7 @@ fn check_value(var w: Walk, key: Str, v: JsonValueH, doc: Int, ptr: Str, base: S
                     child_ptr(at_r, uri),
                     json.stringify(required))
             else if json.to_bool(required) == Some(true) and schvocab.vocabulary_named(uri) == None
-                fail(w,
+                fail(var w,
                     SchUnsupportedVocabulary,
                     doc,
                     child_ptr(at, uri),
@@ -663,28 +658,28 @@ fn check_value(var w: Walk, key: Str, v: JsonValueH, doc: Int, ptr: Str, base: S
     else if key == "type"
         check_type(var w, v, doc, at, base, at_r)
     else if key == "enum" and kind != "array" or key == "required" and not all_strings(v)
-        fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+        fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
     else if key == "multipleOf" and (kind != "number" or (json.to_float(v) ?? 0.0) <= 0.0)
-        fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+        fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
     else if list.contains(bound_keywords(), key) and kind != "number"
-        fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+        fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
     else if list.contains(count_keywords(), key) and (not is_integral(v) or (json.to_float(v) ?? 0.0) < 0.0)
-        fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+        fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
     else if key == "uniqueItems" and kind != "boolean"
-        fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+        fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
     else if key == "pattern" or key == "format" or key == "\$comment"
         match json.to_str(v)
             None    =>
-                fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+                fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
             Some(p) =>
                 if key == "pattern"
                     if let Some(reason) = regex.error(p)
-                        fail(w, SchBadPattern, doc, at, base, at_r, reason)
+                        fail(var w, SchBadPattern, doc, at, base, at_r, reason)
     else if key == "dependentRequired"
         if kind != "object" or list.any(json.keys(v), k => not all_strings(json.get(v, k) ?? json.null()))
-            fail(w, SchBadKeywordValue, doc, at, base, at_r, text)
+            fail(var w, SchBadKeywordValue, doc, at, base, at_r, text)
     else if not known_keyword(key) and w.options.refuse_unknown_keywords
-        fail(w, SchUnknownKeyword, doc, at, base, at_r, json.stringify(json.string(key)))
+        fail(var w, SchUnknownKeyword, doc, at, base, at_r, json.stringify(json.string(key)))
 
 // Check `type`: one of the seven names, or a non-empty array of them.
 fn check_type(var w: Walk, v: JsonValueH, doc: Int, at: Str, base: Str, at_r: Str)
@@ -695,11 +690,11 @@ fn check_type(var w: Walk, v: JsonValueH, doc: Int, at: Str, base: Str, at_r: St
         for i in 0..(json.len(v) ?? 0)
             list.push(names, json.to_str(json.index(v, i) ?? json.null()) ?? "")
     else
-        fail(w, SchBadKeywordValue, doc, at, base, at_r, json.stringify(v))
+        fail(var w, SchBadKeywordValue, doc, at, base, at_r, json.stringify(v))
         return
     for name in names
         if not list.contains(schvocab.type_names(), name)
-            fail(w, SchUnknownType, doc, at, base, at_r, json.stringify(json.string(name)))
+            fail(var w, SchUnknownType, doc, at, base, at_r, json.stringify(json.string(name)))
 
 // Walk a whole document: its root is a resource under the URI it was
 // registered with.
@@ -773,7 +768,7 @@ fn resolve_refs(var w: Walk) -> [Int]
             if w.ref_docs[i] == doc
                 match target_of(ix, w.ref_bases[i], w.ref_values[i])
                     None    =>
-                        fail(w, SchUnresolvedRef, doc, child_ptr(w.ref_ptrs[i], w.ref_keys[i]), "", "",
+                        fail(var w, SchUnresolvedRef, doc, child_ptr(w.ref_ptrs[i], w.ref_keys[i]), "", "",
                              json.stringify(json.string(w.ref_values[i])))
                     Some(t) =>
                         list.push(w.edge_from, node_key(doc, w.ref_ptrs[i]))
@@ -818,11 +813,17 @@ fn compile_faults(document: JsonValueH, r: SchRegistry,
     var w = walk_all(document, r, options)
     let reached = resolve_refs(var w)
     if json.get(document, "\$schema") == None and options.default_dialect != schvocab.DIALECT_2020_12
-        fail(w, SchUnknownDialect, 0, "", "", "", json.stringify(json.string(options.default_dialect)))
+        fail(var w,
+            SchUnknownDialect,
+            0,
+            "",
+            "",
+            "",
+            json.stringify(json.string(options.default_dialect)))
     if list.len(w.faults) == 0
         if let Some(key) = cycle(w)
             let sep = str.index(key, "#") ?? 0
-            fail(w, SchRefCycle, str.to_int(str.slice(key, 0, sep)) ?? 0, str.slice(key, sep + 1, str.len(key)), "", "",
+            fail(var w, SchRefCycle, str.to_int(str.slice(key, 0, sep)) ?? 0, str.slice(key, sep + 1, str.len(key)), "", "",
                  "")
     var out: [scherror.SchFault] = []
     for i in 0..list.len(w.faults)

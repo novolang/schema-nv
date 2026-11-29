@@ -190,20 +190,12 @@ pub fn unsupported_formats() -> [Str] []
 fn at(s: Str, i: Int) -> Int
     str.byte_at_or(s, i, 0 - 1)
 
-// Whether a byte is an ASCII digit.
-fn digit(b: Int) -> Bool
-    b >= '0' and b <= '9'
-
-// Whether a byte is a hexadecimal digit.
-fn hex(b: Int) -> Bool
-    digit(b) or b >= 'a' and b <= 'f' or b >= 'A' and b <= 'F'
-
 // The number written by `len` digits at `i`, or -1 when any is not a
 // digit.
 fn number(s: Str, i: Int, len: Int) -> Int
     var n = 0
     for k in i..i + len
-        if not digit(at(s, k))
+        if not ascii.is_digit(at(s, k))
             return 0 - 1
         n = n * 10 + at(s, k) - '0'
     n
@@ -247,7 +239,7 @@ fn is_time(s: Str) -> Bool
     if at(s, i) == '.'
         i = i + 1
         let first = i
-        while digit(at(s, i))
+        while ascii.is_digit(at(s, i))
             i = i + 1
         if i == first
             return false
@@ -287,7 +279,7 @@ fn units_from(s: Str, i: Int, units: Str) -> Int
     var count = 0
     for _ in 0..str.len(units)
         let start = j
-        while digit(at(s, j))
+        while ascii.is_digit(at(s, j))
             j = j + 1
         if j == start
             return start * 8 + count
@@ -329,7 +321,7 @@ fn gapless(s: Str, from: Int, to: Int, units: Str) -> Bool
     var last = 0 - 1
     for k in from..to
         let b = at(s, k)
-        if not digit(b)
+        if not ascii.is_digit(b)
             var here = 0 - 1
             for u in 0..str.len(units)
                 if str.byte_at_or(units, u, 0) == b
@@ -348,7 +340,7 @@ fn is_uuid(s: Str) -> Bool
         if i == 8 or i == 13 or i == 18 or i == 23
             if b != '-'
                 return false
-        else if not hex(b)
+        else if not ascii.is_hex_digit(b)
             return false
     true
 
@@ -370,7 +362,7 @@ fn hex_group(g: Str) -> Bool
     if n < 1 or n > 4
         return false
     for i in 0..n
-        if not hex(at(g, i))
+        if not ascii.is_hex_digit(at(g, i))
             return false
     true
 
@@ -422,7 +414,7 @@ fn is_json_pointer(s: Str) -> Bool
 // zeros, then `#` or a JSON Pointer.
 fn is_relative_json_pointer(s: Str) -> Bool
     var i = 0
-    while digit(at(s, i))
+    while ascii.is_digit(at(s, i))
         i = i + 1
     if i == 0 or i > 1 and at(s, 0) == '0'
         return false
@@ -440,7 +432,7 @@ fn is_hostname(s: Str) -> Bool
             return false
         for i in 0..n
             let b = at(label, i)
-            if not (digit(b) or b >= 'a' and b <= 'z' or b >= 'A' and b <= 'Z' or b == '-')
+            if not (ascii.is_alnum(b) or b == '-')
                 return false
     true
 
